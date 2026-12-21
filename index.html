@@ -26,15 +26,6 @@
   /* overlays are placed in slide pixels (1920 x 1080) and scale with the frame */
   .ov { position: absolute; display: block; object-fit: cover; }
 
-  /* slide 00: the video */
-  .video-slide { background: #f5fcff; }
-  .video-slide video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #f5fcff; }
-  .play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    border: 0; border-radius: 999px; padding: 1.1cqw 2.2cqw; font: 600 1.4cqw/1 system-ui, sans-serif;
-    background: var(--blue); color: #fff; cursor: pointer; box-shadow: 0 6px 24px rgba(13,59,102,.25); z-index: 3; }
-  .slide.on .play { pointer-events: auto; }
-  .play[hidden] { display: none; }
-
   /* click zones: left third goes back, the rest goes forward */
   #back, #fwd { position: absolute; top: 0; bottom: 0; cursor: pointer; z-index: 2; }
   #back { left: 0; width: 33%; cursor: w-resize; }
@@ -46,7 +37,7 @@
   #bar button { border: 1px solid #d6e3ee; background: #fff; color: var(--ink); border-radius: 8px; height: 34px; min-width: 34px;
     padding: 0 10px; font: inherit; cursor: pointer; }
   #bar button:hover { background: #f1f7fc; }
-  #bar button:focus-visible, .play:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  #bar button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   #title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--blue); font-weight: 600; }
   #count { font-variant-numeric: tabular-nums; color: #5b7a96; }
   #progress { position: absolute; left: 0; top: -1px; height: 2px; background: var(--blue); transition: width .3s ease; }
@@ -93,9 +84,8 @@
 </div>
 
 <script>
-// One entry per slide, in presenting order. `ov` = overlays in 1920x1080 slide pixels.
+// One entry per slide, in presenting order; slide n uses slides/s{n}.webp. `ov` = overlays in 1920x1080 slide pixels.
 const SLIDES = [
-  { t: "little lookout", video: "media/little-lookout.mp4" },
   { t: "it's 8:45 and your class is at 9:00, across the river" },
   { t: "a masters student, on their way to class" },
   { t: "the MDE student is not alone" },
@@ -130,26 +120,21 @@ let cur = -1;
 
 SLIDES.forEach((s, i) => {
   const el = document.createElement("section");
-  el.className = "slide" + (s.video ? " video-slide" : "");
+  el.className = "slide";
   el.setAttribute("role", "group");
   el.setAttribute("aria-roledescription", "slide");
   el.setAttribute("aria-label", `${i + 1} of ${SLIDES.length}: ${s.t}`);
-  if (s.video) {
-    el.innerHTML = `<video src="${s.video}#t=1.5" playsinline preload="auto"></video>
-      <button class="play" type="button">▶ play the film</button>`;
-  } else {
-    el.innerHTML = `<img class="bg" alt="${s.t.replace(/"/g, "&quot;")}" data-src="slides/s${pad(i)}.webp">`;
-    (s.ov || []).forEach(o => {
-      const img = document.createElement("img");
-      img.className = "ov"; img.alt = ""; img.dataset.src = o.src;
-      Object.assign(img.style, { left: pct(o.x, 1920), top: pct(o.y, 1080), width: pct(o.w, 1920), height: pct(o.h, 1080) });
-      el.appendChild(img);
-    });
-  }
+  el.innerHTML = `<img class="bg" alt="${s.t.replace(/"/g, "&quot;")}" data-src="slides/s${pad(i + 1)}.webp">`;
+  (s.ov || []).forEach(o => {
+    const img = document.createElement("img");
+    img.className = "ov"; img.alt = ""; img.dataset.src = o.src;
+    Object.assign(img.style, { left: pct(o.x, 1920), top: pct(o.y, 1080), width: pct(o.w, 1920), height: pct(o.h, 1080) });
+    el.appendChild(img);
+  });
   host.appendChild(el);
 
   const li = document.createElement("li");
-  li.innerHTML = `<button type="button"><img loading="lazy" alt="" src="slides/s${pad(i)}-t.webp"><span>${i + 1}. ${s.t}</span></button>`;
+  li.innerHTML = `<button type="button"><img loading="lazy" alt="" src="slides/s${pad(i + 1)}-t.webp"><span>${i + 1}. ${s.t}</span></button>`;
   li.querySelector("button").onclick = () => { closeGrid(); go(i); };
   list.appendChild(li);
 });
@@ -166,7 +151,6 @@ function go(i) {
   if (i === cur) return;
   if (cur >= 0) {
     slides[cur].classList.remove("on");
-    const v = slides[cur].querySelector("video"); if (v) v.pause();
   }
   cur = i;
   load(i); load(i + 1); load(i - 1);
@@ -178,30 +162,12 @@ function go(i) {
   $("#progress").style.width = pct(i + 1, SLIDES.length);
   [...list.children].forEach((li, k) => li.classList.toggle("cur", k === i));
   history.replaceState(null, "", "#" + (i + 1));
-  if (typeof syncZones === "function") syncZones();
 }
-
-// video controls
-slides.forEach(el => {
-  const v = el.querySelector("video"); if (!v) return;
-  const b = el.querySelector(".play");
-  b.onclick = e => { e.stopPropagation(); if (!v.dataset.started) { v.currentTime = 0; v.dataset.started = 1; } v.play(); };
-  v.addEventListener("play", () => { b.hidden = true; v.controls = true; });
-  v.addEventListener("ended", () => { b.hidden = false; b.textContent = "↻ play again"; v.controls = false; });
-});
 
 const next = () => go(cur + 1), prev = () => go(cur - 1);
-$("#fwd").onclick = e => { if (!e.target.closest("video, .play")) next(); };
+$("#fwd").onclick = next;
 $("#back").onclick = prev;
 $("#next").onclick = next; $("#prev").onclick = prev;
-
-// while the film is playing, clicks go to the video's own controls, not the click zones
-function syncZones() {
-  const v = slides[cur].querySelector("video");
-  const playing = v && !v.paused && !v.ended;
-  $("#fwd").style.pointerEvents = $("#back").style.pointerEvents = playing ? "none" : "";
-}
-slides.forEach(el => { const v = el.querySelector("video"); if (v) ["play", "pause", "ended"].forEach(ev => v.addEventListener(ev, syncZones)); });
 
 function openGrid() { $("#grid").classList.add("open"); list.children[cur].querySelector("button").focus(); }
 function closeGrid() { $("#grid").classList.remove("open"); }
