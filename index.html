@@ -26,6 +26,15 @@
   /* overlays are placed in slide pixels (1920 x 1080) and scale with the frame */
   .ov { position: absolute; display: block; object-fit: cover; }
 
+  /* slide 1: the film. The poster frame shows until it plays. */
+  .slide video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #f5fcff; z-index: 3; }
+  .slide video:not(.started) { opacity: 0; pointer-events: none; }
+  .play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4;
+    border: 0; border-radius: 999px; padding: 1.1cqw 2.2cqw; font: 600 1.4cqw/1 system-ui, sans-serif;
+    background: var(--blue); color: #fff; cursor: pointer; box-shadow: 0 6px 24px rgba(13,59,102,.25); }
+  .play[hidden] { display: none; }
+  .play:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
   /* click zones: left third goes back, the rest goes forward */
   #back, #fwd { position: absolute; top: 0; bottom: 0; cursor: pointer; z-index: 2; }
   #back { left: 0; width: 33%; cursor: w-resize; }
@@ -84,8 +93,9 @@
 </div>
 
 <script>
-// One entry per slide, in presenting order; slide n uses slides/s{n}.webp. `ov` = overlays in 1920x1080 slide pixels.
+// One entry per slide, in presenting order; entry i uses slides/s{i}.webp (s00 is the film's poster frame). `ov` = overlays in 1920x1080 slide pixels.
 const SLIDES = [
+  { t: "co-look: the film (2:27)", video: "media/colook-part1.mp4" },
   { t: "it's 8:45 and your class is at 9:00, across the river" },
   { t: "a masters student, on their way to class" },
   { t: "the MDE student is not alone" },
@@ -124,17 +134,21 @@ SLIDES.forEach((s, i) => {
   el.setAttribute("role", "group");
   el.setAttribute("aria-roledescription", "slide");
   el.setAttribute("aria-label", `${i + 1} of ${SLIDES.length}: ${s.t}`);
-  el.innerHTML = `<img class="bg" alt="${s.t.replace(/"/g, "&quot;")}" data-src="slides/s${pad(i + 1)}.webp">`;
+  el.innerHTML = `<img class="bg" alt="${s.t.replace(/"/g, "&quot;")}" data-src="slides/s${pad(i)}.webp">`;
   (s.ov || []).forEach(o => {
     const img = document.createElement("img");
     img.className = "ov"; img.alt = ""; img.dataset.src = o.src;
     Object.assign(img.style, { left: pct(o.x, 1920), top: pct(o.y, 1080), width: pct(o.w, 1920), height: pct(o.h, 1080) });
     el.appendChild(img);
   });
+  if (s.video) {
+    el.insertAdjacentHTML("beforeend", `<video data-src="${s.video}" poster="slides/s00.webp" playsinline preload="none" controls></video>
+      <button class="play" type="button">▶ play the film · 2:27</button>`);
+  }
   host.appendChild(el);
 
   const li = document.createElement("li");
-  li.innerHTML = `<button type="button"><img loading="lazy" alt="" src="slides/s${pad(i + 1)}-t.webp"><span>${i + 1}. ${s.t}</span></button>`;
+  li.innerHTML = `<button type="button"><img loading="lazy" alt="" src="slides/s${pad(i)}-t.webp"><span>${i + 1}. ${s.t}</span></button>`;
   li.querySelector("button").onclick = () => { closeGrid(); go(i); };
   list.appendChild(li);
 });
@@ -151,6 +165,7 @@ function go(i) {
   if (i === cur) return;
   if (cur >= 0) {
     slides[cur].classList.remove("on");
+    slides[cur].querySelector("video")?.pause();
   }
   cur = i;
   load(i); load(i + 1); load(i - 1);
@@ -166,6 +181,18 @@ function go(i) {
 
 const next = () => go(cur + 1), prev = () => go(cur - 1);
 $("#fwd").onclick = next;
+
+// the film: a play button starts it; while it plays, clicks go to the video's controls
+slides.forEach(el => {
+  const v = el.querySelector("video"); if (!v) return;
+  const b = el.querySelector(".play");
+  b.onclick = () => {
+    if (!v.src) v.src = v.dataset.src;
+    v.classList.add("started"); v.play();
+  };
+  v.addEventListener("play", () => { b.hidden = true; });
+  v.addEventListener("ended", () => { b.hidden = false; b.textContent = "↻ play again"; });
+});
 $("#back").onclick = prev;
 $("#next").onclick = next; $("#prev").onclick = prev;
 
@@ -179,7 +206,7 @@ addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key;
   if ($("#grid").classList.contains("open")) { if (k === "Escape" || k === "g" || k === "G") closeGrid(); return; }
-  if (["ArrowRight", "PageDown", " ", "Enter"].includes(k) && !(e.target instanceof HTMLButtonElement && (k === " " || k === "Enter"))) { e.preventDefault(); next(); }
+  if (["ArrowRight", "PageDown", " ", "Enter"].includes(k) && !((e.target instanceof HTMLButtonElement || e.target instanceof HTMLVideoElement) && (k === " " || k === "Enter"))) { e.preventDefault(); next(); }
   else if (["ArrowLeft", "PageUp", "Backspace"].includes(k)) { e.preventDefault(); prev(); }
   else if (k === "Home") go(0);
   else if (k === "End") go(SLIDES.length - 1);
