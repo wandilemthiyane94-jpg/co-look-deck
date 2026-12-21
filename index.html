@@ -26,9 +26,13 @@
   /* overlays are placed in slide pixels (1920 x 1080) and scale with the frame */
   .ov { position: absolute; display: block; object-fit: cover; }
 
+  /* video layers inside slides: they sit exactly over the still frame, play muted, and hold the last frame */
+  .ovv { position: absolute; overflow: hidden; }
+  .ovv video { position: absolute; width: 100%; height: 100%; object-fit: cover; display: block; }
+
   /* slide 1: the film. The poster frame shows until it plays. */
-  .slide video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #f5fcff; z-index: 3; }
-  .slide video:not(.started) { opacity: 0; pointer-events: none; }
+  .slide video.film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #f5fcff; z-index: 3; }
+  .slide video.film:not(.started) { opacity: 0; pointer-events: none; }
   .play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4;
     border: 0; border-radius: 999px; padding: 1.1cqw 2.2cqw; font: 600 1.4cqw/1 system-ui, sans-serif;
     background: var(--blue); color: #fff; cursor: pointer; box-shadow: 0 6px 24px rgba(13,59,102,.25); }
@@ -97,19 +101,29 @@
 const SLIDES = [
   { t: "co-look: the film (2:27)", video: "media/colook-part1.mp4" },
   { t: "it's 8:45 and your class is at 9:00, across the river" },
-  { t: "a masters student, on their way to class" },
-  { t: "the MDE student is not alone" },
+  { t: "a masters student, on their way to class",
+    ov: [{ vid: "media/s02-route.mp4", x: 0, y: 0, w: 1084, h: 1081 }] },
+  { t: "the MDE student is not alone",
+    ov: [{ vid: "media/s03-deaths-chart.mp4", x: 24, y: 343, w: 1047, h: 589 },
+         // Figma crops this one: the video is 906x510, shifted 76px left inside its 649x508 box
+         { vid: "media/s03-donut.mp4", x: 1172, y: 416, w: 649, h: 508, inner: { x: -76, y: -1, w: 906, h: 510 } }] },
   { t: "for every 100 riders hurt on a bike" },
-  { t: "we built co-look" },
+  { t: "we built co-look",
+    // the title and caption sit above the video in Figma, so they go on top here too
+    ov: [{ vid: "media/s05-we-built-co-look.mp4", x: 0, y: 33, w: 1920, h: 1080 },
+         { src: "media/s05-title.png", x: 132.77, y: 62.65, w: 426.91, h: 45.25 },
+         { src: "media/s05-caption.png", x: 158.22, y: 797.69, w: 458.54, h: 169.81 }] },
   { t: "a lidar + camera system" },
   { t: "together we can build safer streets" },
   { t: "what could it detect" },
-  { t: "lidar vs other sensing technologies" },
+  { t: "lidar vs other sensing technologies",
+    ov: [{ vid: "media/s09-lidar-sweep.mp4", x: 0, y: 0, w: 1010, h: 1080, loop: true }] },
   { t: "every ride contributes to the network" },
   { t: "your flags reach the city in one tap" },
   { t: "see what riders flag across the city" },
   { t: "watch your rides make a difference" },
-  { t: "co-look on the handlebar" },
+  { t: "co-look on the handlebar",
+    ov: [{ vid: "media/s14-bars-to-city-hall.mp4", x: 0, y: 0, w: 1920, h: 1080 }] },
   { t: "from the city planner's dashboard" },
   { t: "four ways we think we can help build safer streets",
     ov: [{ src: "media/s16-anim.gif", x: 960, y: 64, w: 1115, h: 860 }] },
@@ -136,13 +150,24 @@ SLIDES.forEach((s, i) => {
   el.setAttribute("aria-label", `${i + 1} of ${SLIDES.length}: ${s.t}`);
   el.innerHTML = `<img class="bg" alt="${s.t.replace(/"/g, "&quot;")}" data-src="slides/s${pad(i)}.webp">`;
   (s.ov || []).forEach(o => {
-    const img = document.createElement("img");
-    img.className = "ov"; img.alt = ""; img.dataset.src = o.src;
-    Object.assign(img.style, { left: pct(o.x, 1920), top: pct(o.y, 1080), width: pct(o.w, 1920), height: pct(o.h, 1080) });
-    el.appendChild(img);
+    const box = { left: pct(o.x, 1920), top: pct(o.y, 1080), width: pct(o.w, 1920), height: pct(o.h, 1080) };
+    if (o.vid) {
+      const wrap = document.createElement("div");
+      wrap.className = "ovv"; Object.assign(wrap.style, box);
+      const v = document.createElement("video");
+      Object.assign(v, { muted: true, playsInline: true, preload: "none", loop: !!o.loop });
+      v.dataset.src = o.vid; v.setAttribute("muted", ""); v.setAttribute("aria-hidden", "true");
+      if (o.inner) Object.assign(v.style, { left: pct(o.inner.x, o.w), top: pct(o.inner.y, o.h), width: pct(o.inner.w, o.w), height: pct(o.inner.h, o.h) });
+      wrap.appendChild(v); el.appendChild(wrap);
+    } else {
+      const img = document.createElement("img");
+      img.className = "ov"; img.alt = ""; img.dataset.src = o.src;
+      Object.assign(img.style, box);
+      el.appendChild(img);
+    }
   });
   if (s.video) {
-    el.insertAdjacentHTML("beforeend", `<video data-src="${s.video}" poster="slides/s00.webp" playsinline preload="none" controls></video>
+    el.insertAdjacentHTML("beforeend", `<video class="film" data-src="${s.video}" poster="slides/s00.webp" playsinline preload="none" controls></video>
       <button class="play" type="button">▶ play the film · 2:27</button>`);
   }
   host.appendChild(el);
@@ -157,7 +182,10 @@ const slides = [...host.children];
 
 function load(i) {  // fetch a slide's images only when it (or a neighbour) is shown
   const el = slides[i]; if (!el) return;
-  el.querySelectorAll("img[data-src]").forEach(img => { img.src = img.dataset.src; img.removeAttribute("data-src"); });
+  el.querySelectorAll("img[data-src], .ovv video[data-src]").forEach(m => {
+    m.src = m.dataset.src; m.removeAttribute("data-src");
+    if (m.tagName === "VIDEO") m.preload = "auto";
+  });
 }
 
 function go(i) {
@@ -165,13 +193,15 @@ function go(i) {
   if (i === cur) return;
   if (cur >= 0) {
     slides[cur].classList.remove("on");
-    slides[cur].querySelector("video")?.pause();
+    slides[cur].querySelectorAll("video").forEach(v => v.pause());
   }
   cur = i;
   load(i); load(i + 1); load(i - 1);
   slides[i].classList.add("on");
   // restart GIFs so the animation plays from the start each time the slide appears
   slides[i].querySelectorAll("img.ov").forEach(g => { const s = g.src; g.src = ""; g.src = s; });
+  // and play the slide's video layers from the start
+  slides[i].querySelectorAll(".ovv video").forEach(v => { v.currentTime = 0; v.play().catch(() => {}); });
   $("#count").textContent = `${i + 1} / ${SLIDES.length}`;
   $("#title").textContent = SLIDES[i].t;
   $("#progress").style.width = pct(i + 1, SLIDES.length);
@@ -184,7 +214,7 @@ $("#fwd").onclick = next;
 
 // the film: a play button starts it; while it plays, clicks go to the video's controls
 slides.forEach(el => {
-  const v = el.querySelector("video"); if (!v) return;
+  const v = el.querySelector("video.film"); if (!v) return;
   const b = el.querySelector(".play");
   b.onclick = () => {
     if (!v.src) v.src = v.dataset.src;
